@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <title>تحدي الأذكياء | المبرمج زياد عماد</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        :root { --gold: #d4af37; --bg: #050505; }
+        * { box-sizing: border-box; font-family: 'Cairo', sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; background: var(--bg); color: white; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; background-image: radial-gradient(circle, #1a1a1a, #000); }
+        
+        #app { width: 95%; max-width: 480px; height: 95vh; border: 2px solid var(--gold); border-radius: 35px; background: rgba(255,255,255,0.02); backdrop-filter: blur(20px); display: flex; flex-direction: column; padding: 25px; position: relative; box-shadow: 0 0 40px rgba(212, 175, 55, 0.2); }
+        
+        .title { font-size: 2.2rem; color: var(--gold); text-align: center; text-shadow: 0 0 15px var(--gold); margin-bottom: 10px; font-weight: 900; }
+        
+        .status-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .timer-circle { width: 55px; height: 55px; border: 3px solid var(--gold); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 900; color: var(--gold); box-shadow: 0 0 10px var(--gold); font-size: 1.3rem; }
+
+        .hearts { display: flex; gap: 5px; font-size: 1.6rem; }
+        .heart { color: #ff3366; transition: 0.5s; filter: drop-shadow(0 0 5px #ff3366); }
+        .lost { opacity: 0; transform: scale(0); }
+
+        .img-box { width: 100%; height: 180px; border-radius: 20px; border: 1px solid var(--gold); margin-bottom: 15px; overflow: hidden; background: #000; }
+        .img-box img { width: 100%; height: 100%; object-fit: cover; }
+
+        .options-grid { display: grid; gap: 10px; width: 100%; }
+        .opt-btn { background: rgba(255,255,255,0.05); border: 1px solid rgba(212, 175, 55, 0.3); color: white; padding: 15px; border-radius: 15px; cursor: pointer; text-align: right; transition: 0.2s; font-size: 1.1rem; }
+        .opt-btn:hover { border-color: var(--gold); background: rgba(212, 175, 55, 0.1); }
+        
+        .correct { background: #00ff88 !important; color: #000 !important; font-weight: 900; box-shadow: 0 0 15px #00ff88; }
+        .wrong { background: #ff3366 !important; color: #fff !important; box-shadow: 0 0 15px #ff3366; }
+
+        .footer { position: absolute; bottom: 12px; width: 100%; text-align: center; font-size: 0.7rem; color: var(--gold); font-weight: bold; left: 0; opacity: 0.8; text-shadow: 0 0 5px var(--gold); }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div class="title">تحدي الأذكياء</div>
+    
+    <div class="status-bar">
+        <div id="score" style="color: var(--gold); font-weight: 900;">النقاط: 0</div>
+        <div class="timer-circle" id="timer">15</div>
+        <div class="hearts" id="hearts-box">
+            <span class="heart">❤</span><span class="heart">❤</span><span class="heart">❤</span>
+        </div>
+    </div>
+    
+    <div class="img-box">
+        <img id="q-img" src="1.jpg"> 
+    </div>
+
+    <div id="q-text" style="font-size: 1.4rem; text-align: center; margin-bottom: 15px; font-weight: 700; min-height: 65px;"></div>
+    
+    <div class="options-grid" id="options"></div>
+
+    <div class="footer">جميع الحقوق محفوظة © للمبرمج زياد عماد - 2026</div>
+</div>
+
+<script>
+    // هنا الأكواد اللي بتسحب الصور من ملفاتها مباشرة
+    const questions = [
+        { q: "ما هو العلم الذي يدرس طبقات الأرض؟", o: ["الفلك", "الجيولوجيا", "الكيمياء", "الفيزياء"], a: 1, i: "1.jpg" },
+        { q: "ما هو أطول نهر في العالم؟", o: ["الأمازون", "النيل", "الميسيسيبي", "الكونغو"], a: 1, i: "2.jpg" },
+        { q: "من هو مخترع المصباح الكهربائي؟", o: ["نيوتن", "أديسون", "أينشتاين", "تسلا"], a: 1, i: "3.jpg" },
+        { q: "ما هو الكوكب الملقب بالأحمر؟", o: ["المريخ", "الزهرة", "المشتري", "زحل"], a: 0, i: "4.jpg" }
+    ];
+
+    let current = 0, score = 0, lives = 3, timer, timeLeft = 15;
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function playSfx(f, d, vol = 0.1) {
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+        g.gain.setValueAtTime(vol, audioCtx.currentTime);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + d);
+    }
+
+    function talk(txt) {
+        window.speechSynthesis.cancel();
+        const m = new SpeechSynthesisUtterance(txt);
+        m.lang = 'ar-SA'; m.rate = 1.1;
+        window.speechSynthesis.speak(m);
+    }
+
+    function load() {
+        if (current >= questions.length || lives <= 0) {
+            finish(); return;
+        }
+
+        const q = questions[current];
+        document.getElementById('q-text').innerText = q.q;
+        document.getElementById('q-img').src = q.i;
+        
+        const optBox = document.getElementById('options');
+        optBox.innerHTML = '';
+        
+        q.o.forEach((opt, idx) => {
+            const btn = document.createElement('div');
+            btn.className = 'opt-btn';
+            btn.innerText = opt;
+            btn.onclick = () => check(idx, btn);
+            optBox.appendChild(btn);
+        });
+
+        talk(q.q);
+        startTimer();
+    }
+
+    function startTimer() {
+        timeLeft = 15;
+        document.getElementById('timer').innerText = timeLeft;
+        clearInterval(timer);
+        timer = setInterval(() => {
+            timeLeft--;
+            document.getElementById('timer').innerText = timeLeft;
+            if (timeLeft <= 5) document.getElementById('timer').style.color = '#ff3366';
+            if (timeLeft <= 0) { clearInterval(timer); fail("انتهى الوقت!"); }
+        }, 1000);
+    }
+
+    function check(idx, btn) {
+        clearInterval(timer);
+        const correctIdx = questions[current].a;
+        
+        if (idx === correctIdx) {
+            btn.classList.add('correct');
+            score += 25;
+            document.getElementById('score').innerText = "النقاط: " + score;
+            playSfx(880, 0.2);
+            talk("إجابة صحيحة يا وحش");
+            setTimeout(() => { current++; load(); }, 1200);
+        } else {
+            btn.classList.add('wrong');
+            fail("إجابة خاطئة، الصح هو " + questions[current].o[correctIdx]);
+        }
+    }
+
+    function fail(msg) {
+        lives--;
+        const hearts = document.querySelectorAll('.heart');
+        if (hearts[lives]) {
+            hearts[lives].classList.add('lost');
+            // صوت القلب لما يختفي
+            playSfx(150, 0.4, 0.2); 
+        }
+        talk(msg);
+        setTimeout(() => { current++; load(); }, 2200);
+    }
+
+    function finish() {
+        document.getElementById('app').innerHTML = `
+            <div style="text-align:center; padding-top:100px;">
+                <h1 style="color:var(--gold); font-size:3rem;">🏆 التحدي انتهى</h1>
+                <p style="font-size:1.5rem;">نقاطك: ${score}</p>
+                <div style="margin-top:50px; border:5px double var(--gold); padding:20px; background:#fff; color:#000;">
+                    <h2>شهادة تقدير</h2>
+                    <p>هذه الشهادة مخصصة للبطل الذي اجتاز الاختبار</p>
+                    <p>المبرمج: زياد عماد</p>
+                </div>
+                <button onclick="location.reload()" style="margin-top:20px; padding:15px 30px; background:var(--gold); border:none; border-radius:50px; cursor:pointer; font-weight:900;">إعادة</button>
+            </div>`;
+        talk("مبروك يا بطل، لقد أتممت تحدي الأذكياء بنجاح.");
+    }
+
+    load();
+</script>
+</body>
+</html>
